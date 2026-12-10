@@ -20,6 +20,18 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -34,3 +46,8 @@ app:
     live-rates-enabled: ${CURRENCY_LIVE_RATES_ENABLED:true}
     api-url: ${CURRENCY_API_URL:https://open.er-api.com/v6/latest/USD}
     timeout-ms: ${CURRENCY_API_TIMEOUT_MS:3000}
+
+subtrack:
+  notifications:
+    mail-enabled: ${MAIL_ENABLED:false}
+    from-address: ${MAIL_FROM:noreply@subtrack.local}

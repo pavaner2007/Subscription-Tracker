@@ -16,3 +16,8 @@ spring:
 app:
   currency:
     live-rates-enabled: false
+
+subtrack:
+  notifications:
+    mail-enabled: false
+    from-address: noreply@subtrack.test
