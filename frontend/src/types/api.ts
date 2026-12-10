@@ -1,0 +1,106 @@
+export type BillingCycle = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | 'CUSTOM';
+export type SubscriptionStatus = 'ACTIVE' | 'TRIAL' | 'PAUSED' | 'CANCELLED';
+export type SupportedCurrency = 'INR' | 'USD' | 'EUR' | 'GBP' | 'AUD' | 'CAD' | 'SGD' | 'JPY';
+
+export interface UserProfile {
+  id: number;
+  fullName: string;
+  email: string;
+  defaultCurrency: string;
+  alertLeadDays: number;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresInMs: number;
+  user: UserProfile;
+}
+
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  errors?: Record<string, string>;
+  timestamp?: string;
+}
+
+export interface Subscription {
+  id: number;
+  name: string;
+  category: string;
+  amount: number;
+  currency: string;
+  billingCycle: BillingCycle;
+  customCycleDays: number | null;
+  startDate: string;
+  nextBillingDate: string;
+  status: SubscriptionStatus;
+  autoRenew: boolean;
+  notes: string | null;
+  monthlyEquivalent: number;
+  daysUntilNextBilling: number;
+  hasRecentPriceHike: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export interface CategorySpend {
+  category: string;
+  monthlyAmount: number;
+  percentageOfTotal: number;
+  subscriptionCount: number;
+}
+
+export interface MonthlyTrend {
+  yearMonth: string;
+  label: string;
+  actualOrProjectedAmount: number;
+  isProjected: boolean;
+}
+
+export interface AnalyticsSummary {
+  currency: string;
+  monthlyRecurringSpend: number;
+  annualProjectedSpend: number;
+  upcoming7DaysOutflow: number;
+  upcoming30DaysOutflow: number;
+  activeCount: number;
+  trialCount: number;
+  pausedCount: number;
+  categoryBreakdown: CategorySpend[];
+  monthlyCashFlowTrend: MonthlyTrend[];
+}
+
+export interface UpcomingAlert {
+  subscriptionId: number;
+  subscriptionName: string;
+  category: string;
+  amount: number;
+  currency: string;
+  nextBillingDate: string;
+  daysUntilBilling: number;
+  alertType: string;
+  alreadyNotified: boolean;
+}
+
+export interface NotificationRunSummary {
+  rolledOverSubscriptions: number;
+  rolloverBillingEntriesCreated: number;
+  pausedSubscriptions: number;
+  alertsDispatched: number;
+  alertsSkippedAsDuplicate: number;
+}
