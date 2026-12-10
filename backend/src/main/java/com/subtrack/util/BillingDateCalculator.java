@@ -58,6 +58,23 @@ public class BillingDateCalculator {
         return candidate;
     }
 
+    public LocalDate advanceBySteps(LocalDate baseDate, BillingCycle cycle, Integer customCycleDays, long steps) {
+        if (baseDate == null) {
+            throw new IllegalArgumentException("Base date must not be null");
+        }
+        validateCycle(cycle, customCycleDays);
+        if (steps == 0) {
+            return baseDate;
+        }
+        return switch (cycle) {
+            case WEEKLY -> baseDate.plusWeeks(steps);
+            case MONTHLY -> baseDate.plusMonths(steps);
+            case QUARTERLY -> baseDate.plusMonths(steps * 3L);
+            case YEARLY -> baseDate.plusYears(steps);
+            case CUSTOM -> baseDate.plusDays(steps * customCycleDays.longValue());
+        };
+    }
+
     public BigDecimal calculateMonthlyEquivalent(BigDecimal amount, BillingCycle cycle, Integer customCycleDays) {
         if (amount == null) {
             throw new IllegalArgumentException("Amount must not be null");
@@ -72,16 +89,6 @@ public class BillingDateCalculator {
             case YEARLY -> amount.divide(MONTHS_PER_YEAR, 2, RoundingMode.HALF_UP);
             case CUSTOM -> amount.multiply(AVG_DAYS_PER_MONTH)
                     .divide(BigDecimal.valueOf(customCycleDays), 2, RoundingMode.HALF_UP);
-        };
-    }
-
-    private LocalDate advanceBySteps(LocalDate startDate, BillingCycle cycle, Integer customCycleDays, long steps) {
-        return switch (cycle) {
-            case WEEKLY -> startDate.plusWeeks(steps);
-            case MONTHLY -> startDate.plusMonths(steps);
-            case QUARTERLY -> startDate.plusMonths(steps * 3L);
-            case YEARLY -> startDate.plusYears(steps);
-            case CUSTOM -> startDate.plusDays(steps * customCycleDays.longValue());
         };
     }
 

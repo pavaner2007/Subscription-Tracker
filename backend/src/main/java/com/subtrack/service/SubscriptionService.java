@@ -12,16 +12,13 @@ import com.subtrack.entity.User;
 import com.subtrack.exception.ResourceNotFoundException;
 import com.subtrack.repository.BillingHistoryRepository;
 import com.subtrack.repository.SubscriptionRepository;
-import com.subtrack.repository.UserRepository;
-import com.subtrack.security.UserPrincipal;
+import com.subtrack.security.CurrentUserProvider;
 import com.subtrack.util.BillingDateCalculator;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,12 +34,12 @@ public class SubscriptionService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final BillingHistoryRepository billingHistoryRepository;
-    private final UserRepository userRepository;
+    private final CurrentUserProvider currentUserProvider;
     private final BillingDateCalculator billingDateCalculator;
 
     @Transactional
     public SubscriptionResponse createSubscription(SubscriptionRequest request) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
 
         Integer customDays = resolveCustomCycleDays(request.billingCycle(), request.customCycleDays());
         LocalDate nextBillingDate = request.nextBillingDate() != null
@@ -89,21 +86,21 @@ public class SubscriptionService {
             String search,
             Pageable pageable
     ) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Specification<Subscription> spec = buildFilterSpecification(currentUser.getId(), status, category, search);
         return subscriptionRepository.findAll(spec, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public SubscriptionResponse getSubscriptionById(Long subscriptionId) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
         return toResponse(subscription);
     }
 
     @Transactional
     public SubscriptionResponse updateSubscription(Long subscriptionId, SubscriptionRequest request) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
 
         BigDecimal previousAmount = subscription.getAmount();
@@ -148,7 +145,7 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionResponse updateStatus(Long subscriptionId, StatusUpdateRequest request) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
 
         SubscriptionStatus previousStatus = subscription.getStatus();
@@ -172,7 +169,7 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionResponse recordManualRenewal(Long subscriptionId) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
 
         billingHistoryRepository.save(BillingHistory.builder()
@@ -200,14 +197,14 @@ public class SubscriptionService {
 
     @Transactional
     public void deleteSubscription(Long subscriptionId) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
         subscriptionRepository.delete(subscription);
     }
 
     @Transactional(readOnly = true)
     public List<BillingHistoryResponse> getBillingHistory(Long subscriptionId) {
-        User currentUser = getAuthenticatedUser();
+        User currentUser = currentUserProvider.getCurrentUser();
         Subscription subscription = findOwnedSubscription(subscriptionId, currentUser.getId());
         return billingHistoryRepository
                 .findAllBySubscriptionIdOrderByBilledDateDescIdDesc(subscription.getId())
@@ -219,20 +216,6 @@ public class SubscriptionService {
     private Subscription findOwnedSubscription(Long subscriptionId, Long userId) {
         return subscriptionRepository.findByIdAndUserId(subscriptionId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription not found with id: " + subscriptionId));
-    }
-
-    private User getAuthenticatedUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            throw new ResourceNotFoundException("Authenticated user not found");
-        }
-        Object principal = authentication.getPrincipal();
-        if (principal instanceof UserPrincipal userPrincipal) {
-            return userRepository.findById(userPrincipal.getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userPrincipal.getId()));
-        }
-        return userRepository.findByEmailIgnoreCase(authentication.getName())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + authentication.getName()));
     }
 
     private Specification<Subscription> buildFilterSpecification(
