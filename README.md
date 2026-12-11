@@ -21,20 +21,36 @@ It helps users track multi-currency subscriptions, detect silent price hikes, en
 ## Architecture Overview
 
 ```text
-┌─────────────────────────────┐        /api/*         ┌──────────────────────────────┐
-│  React 19 + TypeScript SPA  │ ────────────────────▶ │  Spring Boot 3.5 REST API    │
-│  Vite / Tailwind v4 / Nginx │  JWT Bearer + Axios   │  Security • JPA • Caffeine   │
-└─────────────────────────────┘                       │  Scheduler • OpenAPI • Mail  │
-                                                      └──────────────┬───────────────┘
-                                                                     │ Flyway V1 & V2
-                                                      ┌──────────────▼───────────────┐
-                                                      │        PostgreSQL 16         │
-                                                      │  users, subscriptions,       │
-                                                      │  billing_history,            │
-                                                      │  notification_logs,          │
-                                                      │  category_budgets            │
-                                                      └──────────────────────────────┘
+┌──────────────────────────────┐        /api/*         ┌──────────────────────────────┐
+│  React 19 + TypeScript SPA   │ ────────────────────▶ │  Spring Boot 3.5 REST API    │
+│  Vite / Tailwind v4 / Nginx  │  JWT Bearer + Axios   │  Security • JPA • Caffeine   │
+│  • Dashboard & Calendar      │                       │  Scheduler • OpenAPI • Mail  │
+│  • Receipt Paste Auto-Fill   │                       │  • /api/ai/* (RestClient)    │
+│  • AI Optimizer & Copilot    │                       └──────┬────────────────┬──────┘
+└──────────────────────────────┘                              │                │
+                                             Flyway V1 & V2   │                │ RestClient (15s timeout)
+                                                              ▼                │ X-Internal-Api-Key
+                                                ┌─────────────────────────┐    │
+                                                │      PostgreSQL 16      │    ▼
+                                                │  users, subscriptions,  │  ┌──────────────────────────────┐
+                                                │  billing_history,       │  │  FastAPI AI Agent (/ai-agent)│
+                                                │  notification_logs,     │  │  • POST /agent/parse-receipt │
+                                                │  category_budgets       │  │  • POST /agent/optimize      │
+                                                └─────────────────────────┘  │  • POST /agent/chat          │
+                                                                             └──────────────┬───────────────┘
+                                                                                            │
+                                                                             ┌──────────────▼───────────────┐
+                                                                             │  Google Gemini / OpenAI LLM  │
+                                                                             │  + Deterministic Heuristic   │
+                                                                             │    Offline Fallback          │
+                                                                             └──────────────────────────────┘
 ```
+
+### AI Integration Flow
+
+1. **Client -> Spring Boot (`/api/ai/*`):** React sends JWT-authenticated requests from **Paste Email Receipt to Auto-Fill** (`POST /api/ai/parse-receipt`), **AI Savings Optimizer** (`GET /api/ai/optimize`), and **Ask SubTrack AI** (`POST /api/ai/chat`).
+2. **Tenant-Safe Enrichment (`/backend`):** `AiAssistantService` enriches `/optimize` and `/chat` requests with the authenticated user's live subscriptions, normalized monthly equivalents, price-hike flags, and category budget status from PostgreSQL, then forwards the snapshot to FastAPI over `RestClient` with `X-Internal-Api-Key`.
+3. **LLM + Heuristic Resilience (`/ai-agent`):** FastAPI validates payloads with Pydantic v2 and calls the configured OpenAI-compatible provider (**Google Gemini** `gemini-2.5-flash` or **OpenAI** `gpt-4o-mini`). If `LLM_API_KEY` / `GEMINI_API_KEY` is blank or an upstream call fails, it falls back seamlessly to a deterministic heuristic engine.
 
 ### Tech Stack
 
@@ -50,7 +66,7 @@ It helps users track multi-currency subscriptions, detect silent price hikes, en
 
 ## Quickstart with Docker Compose (Recommended)
 
-Run the full stack (`postgres`, `backend`, `frontend`) with one command from the repository root:
+Run the full 4-service stack (`postgres`, `ai-agent`, `backend`, `frontend`) with one command from the repository root:
 
 ```powershell
 docker compose up --build -d
@@ -60,6 +76,7 @@ Once healthy:
 - **Frontend App:** http://localhost:5173
 - **Backend API:** http://localhost:8080/api
 - **Swagger UI:** http://localhost:8080/swagger-ui.html
+- **AI Agent Docs:** http://localhost:8000/docs
 
 ### Demo Account
 
@@ -130,6 +147,13 @@ cd frontend
 npm run build
 ```
 
+### AI Agent Tests
+
+```powershell
+cd ai-agent
+pytest -v
+```
+
 ---
 
 ## Environment Variables
@@ -144,4 +168,9 @@ npm run build
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Allowed frontend origins |
 | `CURRENCY_LIVE_RATES_ENABLED` | `true` | Fetch live FX rates from `open.er-api.com` |
 | `MAIL_ENABLED` | `false` | `false` logs HTML emails to console; `true` sends via SMTP |
+| `AGENT_SERVICE_URL` | `http://localhost:8000` | Base URL for the FastAPI AI agent service |
+| `AGENT_API_KEY` | `dev-agent-key` | Shared `X-Internal-Api-Key` between `/backend` and `/ai-agent` |
+| `LLM_API_KEY` / `GEMINI_API_KEY` | *(empty)* | Gemini or OpenAI API key (empty uses offline heuristic engine) |
+| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | OpenAI-compatible LLM endpoint |
+| `LLM_MODEL` | `gemini-2.5-flash` | LLM model name |
 | `VITE_API_BASE_URL` | `http://localhost:8080/api` | Frontend Axios base URL (`/api` inside Nginx Docker build) |
