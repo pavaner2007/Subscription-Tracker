@@ -1,6 +1,9 @@
 import json
 import logging
+import re
+from typing import TypeVar
 from openai import AsyncOpenAI
+from pydantic import BaseModel
 from app.config import get_settings
 from app.schemas import (
     ChatRequest,
@@ -13,6 +16,7 @@ from app.schemas import (
 from app.services.heuristics import heuristic_chat, heuristic_optimize, heuristic_parse_receipt
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
 
 
 class AgentService:
@@ -26,12 +30,33 @@ class AgentService:
             timeout=12.0,
         )
 
+    async def _invoke_structured(
+        self,
+        client: AsyncOpenAI,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[T],
+        temperature: float,
+    ) -> T:
+        settings = get_settings()
+        completion = await client.chat.completions.create(
+            model=settings.llm_model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            response_format={"type": "json_object"},
+            temperature=temperature,
+        )
+        raw_content = (completion.choices[0].message.content or "{}").strip()
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_content, flags=re.IGNORECASE | re.DOTALL).strip()
+        return response_model.model_validate(json.loads(cleaned))
+
     async def parse_receipt(self, request: ParseReceiptRequest) -> ParseReceiptResponse:
         client = self._build_client()
         if client is None:
             return heuristic_parse_receipt(request.rawText)
 
-        settings = get_settings()
         prompt = (
             "Extract subscription billing details from the receipt text and return strict JSON with keys: "
             "name, category (one of Entertainment, Cloud & DevTools, AI & Productivity, Fitness & Health, "
@@ -41,17 +66,13 @@ class AgentService:
             + request.rawText
         )
         try:
-            completion = await client.chat.completions.create(
-                model=settings.llm_model,
-                messages=[
-                    {"role": "system", "content": "You are a precise financial receipt extraction assistant. Respond only with JSON."},
-                    {"role": "user", "content": prompt},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.1,
+            return await self._invoke_structured(
+                client,
+                "You are a precise financial receipt extraction assistant. Respond only with JSON.",
+                prompt,
+                ParseReceiptResponse,
+                0.1,
             )
-            content = completion.choices[0].message.content or "{}"
-            return ParseReceiptResponse.model_validate(json.loads(content))
         except Exception as exc:
             logger.warning("LLM parse_receipt failed; falling back to heuristic parser: %s", exc)
             return heuristic_parse_receipt(request.rawText)
@@ -61,27 +82,16 @@ class AgentService:
         if client is None:
             return heuristic_optimize(request)
 
-        settings = get_settings()
-        snapshot = request.model_dump()
         try:
-            completion = await client.chat.completions.create(
-                model=settings.llm_model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a subscription spend optimization advisor. Return strict JSON matching: "
-                            "{totalPotentialMonthlySavings: number, recommendations: [{title, category, "
-                            "estimatedMonthlySavings, impactLevel: HIGH|MEDIUM|LOW, actionSuggestion}]}."
-                        ),
-                    },
-                    {"role": "user", "content": json.dumps(snapshot)},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.2,
+            return await self._invoke_structured(
+                client,
+                "You are a subscription spend optimization advisor. Return strict JSON matching: "
+                "{totalPotentialMonthlySavings: number, recommendations: [{title, category, "
+                "estimatedMonthlySavings, impactLevel: HIGH|MEDIUM|LOW, actionSuggestion}]}.",
+                json.dumps(request.model_dump()),
+                OptimizeResponse,
+                0.2,
             )
-            content = completion.choices[0].message.content or "{}"
-            return OptimizeResponse.model_validate(json.loads(content))
         except Exception as exc:
             logger.warning("LLM optimize failed; falling back to heuristic optimizer: %s", exc)
             return heuristic_optimize(request)
@@ -91,7 +101,6 @@ class AgentService:
         if client is None:
             return heuristic_chat(request)
 
-        settings = get_settings()
         context_payload = {
             "defaultCurrency": request.defaultCurrency,
             "subscriptions": [s.model_dump() for s in request.subscriptions],
@@ -99,24 +108,15 @@ class AgentService:
             "question": request.message,
         }
         try:
-            completion = await client.chat.completions.create(
-                model=settings.llm_model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are SubTrack AI, a concise personal subscription finance copilot. "
-                            "Answer based strictly on the provided user snapshot and return strict JSON: "
-                            "{reply: string, referencedSubscriptions: string[]}."
-                        ),
-                    },
-                    {"role": "user", "content": json.dumps(context_payload)},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.3,
+            return await self._invoke_structured(
+                client,
+                "You are SubTrack AI, a concise personal subscription finance copilot. "
+                "Answer based strictly on the provided user snapshot and return strict JSON: "
+                "{reply: string, referencedSubscriptions: string[]}.",
+                json.dumps(context_payload),
+                ChatResponse,
+                0.3,
             )
-            content = completion.choices[0].message.content or "{}"
-            return ChatResponse.model_validate(json.loads(content))
         except Exception as exc:
             logger.warning("LLM chat failed; falling back to heuristic chat: %s", exc)
             return heuristic_chat(request)
