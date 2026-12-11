@@ -100,6 +100,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         );
     }
 
+    @ExceptionHandler(AgentUnavailableException.class)
+    public ProblemDetail handleAgentUnavailable(AgentUnavailableException ex) {
+        return createProblemDetail(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "ai-agent-unavailable",
+                "AI Assistant Unavailable",
+                ex.getMessage()
+        );
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
         return createProblemDetail(

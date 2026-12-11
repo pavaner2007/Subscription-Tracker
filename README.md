@@ -14,6 +14,7 @@ It helps users track multi-currency subscriptions, detect silent price hikes, en
 - **Category Budgets & Optimization Insights:** Per-category monthly spend limits with `SAFE` (< 80%), `WARNING` (80%–99.9%), and `EXCEEDED` (>= 100%) threshold alerts alongside price-hike, expiring-trial, and paused-plan insights.
 - **Automated Rollovers & Idempotent Reminders:** Spring `@Scheduled` + `@Async` jobs for daily billing rollovers (`00:05`) and renewal / 48-hour trial guard reminders (`08:00`) backed by unique `notification_logs` idempotency constraints and responsive HTML email templates (SMTP or local console simulation).
 - **Interactive Dashboard, Calendar & OpenAPI Docs:** Dark/light SaaS UI with Recharts visualizations, a 7-column Mon–Sun renewal calendar with day-level drawers, and interactive Swagger UI at `/swagger-ui.html`.
+- **AI Agent Copilot (`/ai-agent` FastAPI):** Receipt/invoice email parsing to auto-fill subscriptions, AI spend optimization insights, and a conversational *"Ask SubTrack AI"* copilot — powered by OpenAI-compatible LLMs with a deterministic built-in heuristic fallback when `LLM_API_KEY` is omitted.
 
 ---
 
@@ -42,7 +43,8 @@ It helps users track multi-currency subscriptions, detect silent price hikes, en
 | **Backend** | Java 21, Spring Boot `3.5.16` (Web, Data JPA, Security, Validation, Cache, Mail), JJWT `0.12.6`, Caffeine, Springdoc OpenAPI `2.8.8` |
 | **Database** | PostgreSQL 16, Flyway (`V1__init_schema.sql`, `V2__category_budgets.sql`), H2 (tests & optional `dev` profile) |
 | **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, Recharts, Axios, React Router, Lucide Icons |
-| **DevOps** | Multi-stage Dockerfiles (`/backend`, `/frontend`), Nginx reverse proxy, Docker Compose 3-service orchestration |
+| **AI Agent** | Python 3.12, FastAPI, Pydantic v2, OpenAI SDK, Uvicorn, deterministic heuristic fallback |
+| **DevOps** | Multi-stage Dockerfiles (`/backend`, `/frontend`, `/ai-agent`), Nginx reverse proxy, Docker Compose 4-service orchestration |
 
 ---
 
@@ -92,7 +94,15 @@ cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-### 3. Run Frontend (`/frontend`)
+### 3. Run AI Agent (`/ai-agent`)
+
+```powershell
+cd ai-agent
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+### 4. Run Frontend (`/frontend`)
 
 ```powershell
 cd frontend

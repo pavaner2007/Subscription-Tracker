@@ -11,6 +11,7 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  Wand2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import type {
   AnalyticsSummary,
   BudgetAlertLevel,
   BudgetStatus,
+  OptimizationReport,
   PageResponse,
   Subscription,
 } from '../types/api';
@@ -83,6 +85,10 @@ export function BudgetsPage() {
 
   const [historySub, setHistorySub] = useState<Subscription | null>(null);
   const [busySubId, setBusySubId] = useState<number | null>(null);
+
+  // AI Savings Optimizer state
+  const [aiReport, setAiReport] = useState<OptimizationReport | null>(null);
+  const [analyzingAi, setAnalyzingAi] = useState(false);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -235,6 +241,19 @@ export function BudgetsPage() {
       showToast(parseApiError(err, `Failed to update "${sub.name}".`).message, 'error');
     } finally {
       setBusySubId(null);
+    }
+  };
+
+  const handleAnalyzeSavings = async () => {
+    setAnalyzingAi(true);
+    try {
+      const response = await apiClient.get<OptimizationReport>('/ai/optimize');
+      setAiReport(response.data);
+      showToast('AI savings analysis complete.', 'success');
+    } catch (err) {
+      showToast(parseApiError(err, 'Unable to run AI savings analysis.').message, 'error');
+    } finally {
+      setAnalyzingAi(false);
     }
   };
 
@@ -431,6 +450,90 @@ export function BudgetsPage() {
           })}
         </section>
       )}
+
+      {/* AI Savings Insights Card */}
+      <section className="rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/10 via-white/80 to-emerald-500/10 p-5 shadow-xs backdrop-blur-md dark:from-indigo-950/50 dark:via-slate-900/80 dark:to-emerald-950/30">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/25">
+              <Wand2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold">AI Savings Optimizer</h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Detect overlapping plans, budget overages, and annual-billing discounts via SubTrack AI
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={analyzingAi}
+            onClick={() => void handleAnalyzeSavings()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:bg-indigo-500 disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {analyzingAi ? 'Analyzing Spend...' : 'Analyze Savings with AI'}
+          </button>
+        </div>
+
+        {analyzingAi && !aiReport && (
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="h-24 animate-pulse rounded-xl bg-white/60 dark:bg-slate-900/60" />
+            <div className="h-24 animate-pulse rounded-xl bg-white/60 dark:bg-slate-900/60" />
+          </div>
+        )}
+
+        {aiReport && (
+          <div className="mt-5 space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              Estimated Potential Savings:{' '}
+              <span className="tabular-nums text-sm font-bold">
+                {formatCurrency(aiReport.totalPotentialMonthlySavings, user?.defaultCurrency || displayCurrency)} / mo
+              </span>
+            </div>
+
+            {aiReport.recommendations.length === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Your subscription stack looks well optimized right now.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {aiReport.recommendations.map((rec, idx) => (
+                  <div
+                    key={`${rec.title}-${idx}`}
+                    className="rounded-xl border border-slate-200/80 bg-white/90 p-4 dark:border-slate-800 dark:bg-slate-900/90"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">{rec.title}</h3>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          rec.impactLevel === 'HIGH'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                            : rec.impactLevel === 'MEDIUM'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                        }`}
+                      >
+                        {rec.impactLevel}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {rec.actionSuggestion}
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold">
+                      <span className="text-slate-500 dark:text-slate-400">{rec.category}</span>
+                      <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
+                        Save ~{formatCurrency(rec.estimatedMonthlySavings, user?.defaultCurrency || displayCurrency)}/mo
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Price-Hike & Optimization Insights Panel */}
       <section className="rounded-2xl border border-slate-200 bg-white/85 p-5 shadow-xs backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/70">

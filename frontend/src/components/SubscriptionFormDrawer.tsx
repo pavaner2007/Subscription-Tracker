@@ -1,9 +1,15 @@
-import { AlertCircle, Calculator, Sparkles, X } from 'lucide-react';
+import { AlertCircle, Calculator, ChevronDown, ChevronUp, FileText, Sparkles, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiClient, parseApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import type { BillingCycle, Subscription, SubscriptionPayload, SubscriptionStatus } from '../types/api';
+import type {
+  BillingCycle,
+  ParsedReceipt,
+  Subscription,
+  SubscriptionPayload,
+  SubscriptionStatus,
+} from '../types/api';
 import { formatCurrency } from '../utils/formatters';
 import {
   calculateMonthlyEquivalent,
@@ -58,12 +64,21 @@ export function SubscriptionFormDrawer({ isOpen, subscription, onClose, onSaved 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  // Magic AI receipt parser state
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptText, setReceiptText] = useState('');
+  const [parsingReceipt, setParsingReceipt] = useState(false);
+  const [aiParseNote, setAiParseNote] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
 
     setErrorMessage(null);
     setFieldErrors({});
     setActivePreset(null);
+    setReceiptOpen(false);
+    setReceiptText('');
+    setAiParseNote(null);
 
     if (subscription) {
       setName(subscription.name);
@@ -128,6 +143,39 @@ export function SubscriptionFormDrawer({ isOpen, subscription, onClose, onSaved 
     setCustomCycleDays('');
     setFieldErrors({});
     setErrorMessage(null);
+  };
+
+  const handleParseReceipt = async () => {
+    if (!receiptText.trim()) {
+      showToast('Paste an email receipt or invoice snippet first.', 'error');
+      return;
+    }
+    setParsingReceipt(true);
+    setAiParseNote(null);
+    try {
+      const response = await apiClient.post<ParsedReceipt>('/ai/parse-receipt', {
+        rawText: receiptText.trim(),
+      });
+      const parsed = response.data;
+      setName(parsed.name);
+      setCategory(parsed.category);
+      setAmount(String(parsed.amount));
+      setCurrency(parsed.currency);
+      setBillingCycle(parsed.billingCycle);
+      if (parsed.nextBillingDate) {
+        setNextBillingDate(parsed.nextBillingDate);
+      }
+      setActivePreset(null);
+      setFieldErrors({});
+      setAiParseNote(
+        `AI (${Math.round(parsed.confidence * 100)}% confidence): ${parsed.reasoning}`
+      );
+      showToast(`Auto-filled "${parsed.name}" from receipt!`, 'success');
+    } catch (err) {
+      showToast(parseApiError(err, 'Unable to parse receipt with AI.').message, 'error');
+    } finally {
+      setParsingReceipt(false);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -227,6 +275,63 @@ export function SubscriptionFormDrawer({ isOpen, subscription, onClose, onSaved 
 
         {/* Scrollable Form Body */}
         <form id="subscription-form" onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto px-6 py-5" noValidate>
+          {/* Magic Receipt Paste (Add Mode) */}
+          {!isEdit && (
+            <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5">
+              <button
+                type="button"
+                onClick={() => setReceiptOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-indigo-600 dark:text-indigo-300"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Wand2 className="h-3.5 w-3.5" />
+                  Paste Email Receipt to Auto-Fill
+                </span>
+                {receiptOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
+
+              {receiptOpen && (
+                <div className="space-y-2.5 border-t border-indigo-500/20 px-4 py-3">
+                  <textarea
+                    rows={3}
+                    value={receiptText}
+                    onChange={(e) => setReceiptText(e.target.value)}
+                    placeholder="e.g. Thank you for subscribing to ChatGPT Plus. Charged $20.00 monthly. Next billing date: 2027-01-15."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReceiptText(
+                          'Receipt from ChatGPT Plus (OpenAI): Charged $20.00 USD monthly on 2026-12-11. Next billing date: 2027-01-11.'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-indigo-500 dark:text-slate-400"
+                    >
+                      <FileText className="h-3 w-3" />
+                      Try Sample Receipt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={parsingReceipt}
+                      onClick={() => void handleParseReceipt()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      {parsingReceipt ? 'Parsing...' : 'Auto-Fill with AI'}
+                    </button>
+                  </div>
+                  {aiParseNote && (
+                    <p className="rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                      {aiParseNote}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 1-Click Service Presets (Add Mode) */}
           {!isEdit && (
             <div>

@@ -167,3 +167,32 @@ export interface UserPreferencesPayload {
   defaultCurrency?: string;
   alertLeadDays?: number;
 }
+
+export interface ParsedReceipt {
+  name: string;
+  category: string;
+  amount: number;
+  currency: string;
+  billingCycle: BillingCycle;
+  nextBillingDate: string | null;
+  confidence: number;
+  reasoning: string;
+}
+
+export interface OptimizationRecommendation {
+  title: string;
+  category: string;
+  estimatedMonthlySavings: number;
+  impactLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+  actionSuggestion: string;
+}
+
+export interface OptimizationReport {
+  totalPotentialMonthlySavings: number;
+  recommendations: OptimizationRecommendation[];
+}
+
+export interface AiChatResponse {
+  reply: string;
+  referencedSubscriptions: string[];
+}

@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { NotificationBell } from './NotificationBell';
 
 const DISPLAY_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP'] as const;
@@ -210,6 +211,9 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Floating AI Copilot Chat */}
+      <AiCopilotDrawer />
     </div>
   );
 }

@@ -51,3 +51,7 @@ subtrack:
   notifications:
     mail-enabled: ${MAIL_ENABLED:false}
     from-address: ${MAIL_FROM:noreply@subtrack.local}
+  agent:
+    base-url: ${AGENT_SERVICE_URL:http://localhost:8000}
+    api-key: ${AGENT_API_KEY:dev-agent-key}
+    timeout-ms: ${AGENT_TIMEOUT_MS:15000}

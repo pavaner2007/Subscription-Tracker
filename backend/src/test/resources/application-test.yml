@@ -21,3 +21,7 @@ subtrack:
   notifications:
     mail-enabled: false
     from-address: noreply@subtrack.test
+  agent:
+    base-url: http://localhost:8000
+    api-key: test-agent-key
+    timeout-ms: 15000
