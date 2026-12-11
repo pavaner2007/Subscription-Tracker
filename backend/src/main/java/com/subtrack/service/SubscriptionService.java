@@ -213,6 +213,49 @@ public class SubscriptionService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public String exportSubscriptionsCsv() {
+        User currentUser = currentUserProvider.getCurrentUser();
+        List<Subscription> subscriptions = subscriptionRepository
+                .findAllByUserIdOrderByNextBillingDateAsc(currentUser.getId());
+
+        StringBuilder csv = new StringBuilder();
+        csv.append("Name,Category,Amount,Currency,BillingCycle,MonthlyEquivalent,NextBillingDate,Status,AutoRenew,Notes\n");
+        for (Subscription sub : subscriptions) {
+            BigDecimal monthlyEquivalent = billingDateCalculator.calculateMonthlyEquivalent(
+                    sub.getAmount(),
+                    sub.getBillingCycle(),
+                    sub.getCustomCycleDays()
+            );
+            csv.append(escapeCsv(sub.getName())).append(',')
+                    .append(escapeCsv(sub.getCategory())).append(',')
+                    .append(sub.getAmount().toPlainString()).append(',')
+                    .append(escapeCsv(sub.getCurrency())).append(',')
+                    .append(sub.getBillingCycle().name()).append(',')
+                    .append(monthlyEquivalent.toPlainString()).append(',')
+                    .append(sub.getNextBillingDate()).append(',')
+                    .append(sub.getStatus().name()).append(',')
+                    .append(Boolean.TRUE.equals(sub.getAutoRenew())).append(',')
+                    .append(escapeCsv(sub.getNotes()))
+                    .append('\n');
+        }
+        return csv.toString();
+    }
+
+    private String escapeCsv(String value) {
+        if (value == null) {
+            return "";
+        }
+        boolean needsQuoting = value.contains(",")
+                || value.contains("\"")
+                || value.contains("\n")
+                || value.contains("\r");
+        if (!needsQuoting) {
+            return value;
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
     private Subscription findOwnedSubscription(Long subscriptionId, Long userId) {
         return subscriptionRepository.findByIdAndUserId(subscriptionId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription not found with id: " + subscriptionId));

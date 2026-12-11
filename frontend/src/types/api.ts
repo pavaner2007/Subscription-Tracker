@@ -133,3 +133,37 @@ export interface CurrencyRatesResponse {
   rates: Record<string, number>;
   liveRates: boolean;
 }
+
+export type BudgetAlertLevel = 'SAFE' | 'WARNING' | 'EXCEEDED';
+
+export interface BudgetStatus {
+  id: number;
+  category: string;
+  monthlyLimit: number;
+  currency: string;
+  currentMonthlySpend: number;
+  remainingAmount: number;
+  utilizationPercentage: number;
+  alertLevel: BudgetAlertLevel;
+}
+
+export interface BudgetUpsertPayload {
+  monthlyLimit: number;
+  currency?: string;
+}
+
+export interface NotificationLogEntry {
+  id: number;
+  subscriptionId: number;
+  subscriptionName: string;
+  alertType: string;
+  billingDateTarget: string;
+  sentAt: string;
+  status: string;
+}
+
+export interface UserPreferencesPayload {
+  fullName?: string;
+  defaultCurrency?: string;
+  alertLeadDays?: number;
+}

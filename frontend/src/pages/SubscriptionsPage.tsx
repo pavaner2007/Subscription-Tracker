@@ -1,6 +1,7 @@
 import {
   ArrowUpDown,
   CheckCircle2,
+  Download,
   Edit3,
   History,
   LayoutGrid,
@@ -82,6 +83,7 @@ export function SubscriptionsPage() {
   const [historySub, setHistorySub] = useState<Subscription | null>(null);
   const [deletingSub, setDeletingSub] = useState<Subscription | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
@@ -228,6 +230,29 @@ export function SubscriptionsPage() {
       showToast(parseApiError(err, `Failed to delete "${deletingSub.name}".`).message, 'error');
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const response = await apiClient.get<Blob>('/subscriptions/export/csv', {
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'subscriptions_export.csv');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('Exported subscriptions_export.csv.', 'success');
+    } catch (err) {
+      showToast(parseApiError(err, 'Failed to export CSV.').message, 'error');
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -383,14 +408,26 @@ export function SubscriptionsPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:bg-indigo-500"
-          >
-            <Plus className="h-4 w-4" />
-            + Add Subscription
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={exportingCsv}
+              onClick={() => void handleExportCsv()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-500/40 hover:text-indigo-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-200 dark:hover:text-white"
+            >
+              <Download className="h-4 w-4" />
+              {exportingCsv ? 'Exporting...' : 'Export CSV'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:bg-indigo-500"
+            >
+              <Plus className="h-4 w-4" />
+              + Add Subscription
+            </button>
+          </div>
         </div>
 
         {/* Status Filter Pills */}

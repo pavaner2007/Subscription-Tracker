@@ -9,13 +9,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final UserRepository userRepository;
+    private final CurrencyConversionService currencyConversionService;
 
     @Transactional(readOnly = true)
     public UserProfileResponse getCurrentUser(Long userId) {
@@ -26,8 +25,15 @@ public class UserService {
     public UserProfileResponse updatePreferences(Long userId, UpdateUserPreferencesRequest request) {
         User user = findUserById(userId);
 
+        if (request.fullName() != null) {
+            String trimmedName = request.fullName().trim();
+            if (trimmedName.isEmpty()) {
+                throw new IllegalArgumentException("Full name must not be blank");
+            }
+            user.setFullName(trimmedName);
+        }
         if (request.defaultCurrency() != null) {
-            user.setDefaultCurrency(request.defaultCurrency().trim().toUpperCase(Locale.ROOT));
+            user.setDefaultCurrency(currencyConversionService.normalizeAndValidateCurrency(request.defaultCurrency()));
         }
         if (request.alertLeadDays() != null) {
             user.setAlertLeadDays(request.alertLeadDays());
