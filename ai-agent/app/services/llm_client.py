@@ -22,11 +22,12 @@ T = TypeVar("T", bound=BaseModel)
 class AgentService:
     def _build_client(self) -> AsyncOpenAI | None:
         settings = get_settings()
-        if not settings.llm_api_key.strip():
+        api_key = settings.resolved_llm_api_key
+        if not api_key:
             return None
         return AsyncOpenAI(
-            api_key=settings.llm_api_key.strip(),
-            base_url=settings.llm_base_url.strip() or "https://api.openai.com/v1",
+            api_key=api_key,
+            base_url=settings.llm_base_url.strip() or "https://generativelanguage.googleapis.com/v1beta/openai/",
             timeout=12.0,
         )
 
