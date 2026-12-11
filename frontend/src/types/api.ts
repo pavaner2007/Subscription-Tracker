@@ -104,3 +104,32 @@ export interface NotificationRunSummary {
   alertsDispatched: number;
   alertsSkippedAsDuplicate: number;
 }
+
+export interface SubscriptionPayload {
+  name: string;
+  category: string;
+  amount: number;
+  currency?: string;
+  billingCycle: BillingCycle;
+  customCycleDays?: number | null;
+  startDate: string;
+  nextBillingDate?: string | null;
+  status?: SubscriptionStatus;
+  autoRenew?: boolean;
+  notes?: string | null;
+}
+
+export interface BillingHistoryEntry {
+  id: number;
+  billedDate: string;
+  amountPaid: number;
+  currency: string;
+  priceChanged: boolean;
+  createdAt: string;
+}
+
+export interface CurrencyRatesResponse {
+  base: string;
+  rates: Record<string, number>;
+  liveRates: boolean;
+}
